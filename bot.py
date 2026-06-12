@@ -1,7 +1,9 @@
 import requests
 import time
 import asyncio
-from telegram import Bot
+import threading
+from telegram import Bot, Update
+from telegram.ext import Application, CommandHandler, ContextTypes
 from datetime import datetime, timezone
 
 # =============================================
@@ -14,8 +16,8 @@ CHAT_ID = "753323649"
 ITENS_DESEJADOS = [
     "The Queen's Cloudcarriage",
     "Cursed Hazeboard",
-    "clix",
-    "sparx",
+    "Clix",
+    "Sparx",
     "Travis Scott",
     "Mike Lowrey",
     "Nia",
@@ -41,7 +43,6 @@ ITENS_DESEJADOS = [
     "Salvaged Chute"
 ]
 
-# HORARIO_VERIFICACAO = "09:13"  # Horário UTC
 HORARIO_VERIFICACAO = "23:00"  # Horário UTC
 
 # =============================================
@@ -88,19 +89,36 @@ async def verificar_e_avisar():
         print("Nenhum item desejado na loja hoje.")
         await bot.send_message(chat_id=CHAT_ID, text="✅ Verificação feita — nenhum item da sua lista está na loja hoje.")
 
-def job():
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        loop.run_until_complete(verificar_e_avisar())
-    finally:
-        loop.close()
+
+async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    itens = "\n".join(f"• {item}" for item in ITENS_DESEJADOS)
+    await update.message.reply_text(
+        f"✅ <b>Bot online!</b>\n\n"
+        f"⏰ Verificação diária às 20:00 (Argentina)\n\n"
+        f"📋 <b>Itens monitorados:</b>\n{itens}",
+        parse_mode="HTML"
+    )
+
+
+def loop_verificacao():
+    while True:
+        agora = datetime.now(timezone.utc).strftime("%H:%M")
+        if agora == HORARIO_VERIFICACAO:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                loop.run_until_complete(verificar_e_avisar())
+            finally:
+                loop.close()
+            time.sleep(61)
+        time.sleep(10)
+
 
 print(f"Bot rodando! Verificação diária às {HORARIO_VERIFICACAO} UTC.")
 
-while True:
-    agora = datetime.now(timezone.utc).strftime("%H:%M")
-    if agora == HORARIO_VERIFICACAO:
-        job()
-        time.sleep(61)  # evita rodar duas vezes no mesmo minuto
-    time.sleep(10)
+thread = threading.Thread(target=loop_verificacao, daemon=True)
+thread.start()
+
+app = Application.builder().token(TOKEN).build()
+app.add_handler(CommandHandler("status", cmd_status))
+app.run_polling()
